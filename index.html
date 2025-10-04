@@ -1,0 +1,190 @@
+<!-- static/index.html -->
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gestor de Tareas - Senati</title>
+  <link rel="stylesheet" href= "style.css" />
+</head>
+<body>
+  <header>
+    <h1>Gestor de Tareas</h1>
+    <p>CRUD simple — Fecha, prioridad y estado</p>
+  </header>
+
+  <main>
+    <section class="form-section">
+      <h2>Crear / Editar tarea</h2>
+      <form id="taskForm">
+        <input type="hidden" id="taskId" />
+        <label>Título
+          <input id="titulo" required />
+        </label>
+        <label>Descripción
+          <input id="descripcion" />
+        </label>
+        <label>Fecha (YYYY-MM-DD)
+          <input id="fecha" type="date" required />
+        </label>
+        <label>Prioridad
+          <select id="prioridad">
+            <option>Alta</option>
+            <option selected>Media</option>
+            <option>Baja</option>
+          </select>
+        </label>
+        <label>Estado
+          <select id="estado">
+            <option>Pendiente</option>
+            <option>En Progreso</option>
+            <option>Completada</option>
+          </select>
+        </label>
+        <div class="buttons">
+          <button type="submit">Guardar</button>
+          <button type="button" id="btnLimpiar">Limpiar</button>
+          <button type="button" id="btnDescargar">Descargar JSON</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="list-section">
+      <h2>Lista de tareas</h2>
+      <div class="controls">
+        <label>Ordenar por:
+          <select id="orden">
+            <option value="id">ID</option>
+            <option value="fecha">Fecha</option>
+            <option value="prioridad">Prioridad</option>
+          </select>
+        </label>
+        <button id="btnRefrescar">Refrescar</button>
+      </div>
+      <ul id="taskList"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <small>Proyecto - Gestor de Tareas (Senati) • Backend: Flask • Persistencia: JSON</small>
+  </footer>
+
+  <script>
+    const api = "/api/tareas";
+
+    async function fetchTasks() {
+      const res = await fetch(api);
+      return res.ok ? res.json() : [];
+    }
+
+    function render(tasks) {
+      const list = document.getElementById("taskList");
+      list.innerHTML = "";
+      tasks.forEach(t => {
+        const li = document.createElement("li");
+        li.className = "task-item";
+        li.innerHTML = `
+          <div class="main">
+            <strong>[${t.id}] ${t.titulo}</strong>
+            <span class="meta">${t.prioridad} • ${t.fecha} • ${t.estado}</span>
+            <p class="desc">${t.descripcion || ""}</p>
+          </div>
+          <div class="actions">
+            <button onclick="editTask(${t.id})">Editar</button>
+            <button onclick="deleteTask(${t.id})">Eliminar</button>
+          </div>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    async function loadAndRender() {
+      const tasks = await fetchTasks();
+      const orden = document.getElementById("orden").value;
+      tasks.sort((a,b) => {
+        if (orden === "fecha") return a.fecha.localeCompare(b.fecha);
+        if (orden === "prioridad") {
+          const map = { "Alta": 1, "Media": 2, "Baja": 3 };
+          return map[a.prioridad] - map[b.prioridad];
+        }
+        return a.id - b.id;
+      });
+      render(tasks);
+    }
+
+    document.getElementById("taskForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const id = document.getElementById("taskId").value;
+      const payload = {
+        titulo: document.getElementById("titulo").value.trim(),
+        descripcion: document.getElementById("descripcion").value.trim(),
+        fecha: document.getElementById("fecha").value,
+        prioridad: document.getElementById("prioridad").value,
+        estado: document.getElementById("estado").value
+      };
+      try {
+        if (id) {
+          // actualizar
+          const res = await fetch(`${api}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw await res.json();
+        } else {
+          // crear
+          const res = await fetch(api, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw await res.json();
+        }
+        limpiarFormulario();
+        loadAndRender();
+      } catch (err) {
+        alert("Error: " + (err.error || JSON.stringify(err)));
+      }
+    });
+
+    document.getElementById("btnRefrescar").addEventListener("click", loadAndRender);
+    document.getElementById("orden").addEventListener("change", loadAndRender);
+
+    document.getElementById("btnLimpiar").addEventListener("click", limpiarFormulario);
+
+    async function editTask(id) {
+      const tasks = await fetchTasks();
+      const t = tasks.find(x => x.id === id);
+      if (!t) return alert("Tarea no encontrada");
+      document.getElementById("taskId").value = t.id;
+      document.getElementById("titulo").value = t.titulo;
+      document.getElementById("descripcion").value = t.descripcion;
+      document.getElementById("fecha").value = t.fecha;
+      document.getElementById("prioridad").value = t.prioridad;
+      document.getElementById("estado").value = t.estado;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function deleteTask(id) {
+      if (!confirm("¿Eliminar tarea?")) return;
+      const res = await fetch(`${api}/${id}`, { method: "DELETE" });
+      if (res.ok) loadAndRender();
+      else alert("Error al eliminar");
+    }
+
+    function limpiarFormulario() {
+      document.getElementById("taskId").value = "";
+      document.getElementById("taskForm").reset();
+      document.getElementById("prioridad").value = "Media";
+      document.getElementById("estado").value = "Pendiente";
+    }
+
+    document.getElementById("btnDescargar").addEventListener("click", () => {
+      window.location.href = "/download";
+    });
+
+    // carga inicial
+    loadAndRender();
+  </script>
+</body>
+</html>
